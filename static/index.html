@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aki | AI Workspace Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        .thought-block {
+            background-color: #f3f4f6;
+            border-left: 4px solid #9ca3af;
+            padding: 10px;
+            margin: 10px 0;
+            font-style: italic;
+            color: #4b5563;
+            font-size: 0.9rem;
+            border-radius: 4px;
+        }
+
+        .tool-block {
+            background-color: #eff6ff;
+            border-left: 4px solid #3b82f6;
+            padding: 10px;
+            margin: 10px 0;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85rem;
+            border-radius: 4px;
+        }
+
+        .tool-header {
+            font-weight: 600;
+            color: #1e40af;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+        }
+
+        .tool-args,
+        .tool-result {
+            color: #1e3a8a;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .tool-icon {
+            margin-right: 6px;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-50 h-screen flex flex-col">
+
+    <!-- Header -->
+    <header
+        class="bg-white border-b border-gray-200 py-4 px-6 flex justify-between items-center bg-opacity-80 backdrop-blur-md sticky top-0 z-10">
+        <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center">
+                <span class="text-white font-bold">A</span>
+            </div>
+            <h1 class="text-xl font-semibold text-gray-800 tracking-tight">Aki</h1>
+        </div>
+        <div class="flex items-center space-x-4">
+            <span class="text-xs font-medium px-2 py-1 bg-green-100 text-green-700 rounded-full">Connected to Google
+                API</span>
+        </div>
+    </header>
+
+    <!-- Chat Container -->
+    <main id="chat-window" class="flex-grow overflow-y-auto p-6 space-y-6 max-w-4xl mx-auto w-full">
+        <!-- Welcome Message -->
+        <div class="flex items-start">
+            <div
+                class="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold mr-3 flex-shrink-0">
+                A</div>
+            <div class="bg-white border border-gray-100 p-4 rounded-2xl rounded-tl-none shadow-sm max-w-[80%]">
+                <p class="text-gray-700">Hello! I'm Aki, your Google Workspace assistant. I can help you summarize
+                    emails, check your schedule, and book meetings. How can I help you today?</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Input Area -->
+    <footer class="bg-white border-t border-gray-200 p-6 flex-shrink-0">
+        <div class="max-w-4xl mx-auto flex items-center space-x-3">
+            <input type="text" id="user-input" placeholder="e.g. What's on my calendar tomorrow afternoon?"
+                class="flex-grow p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all shadow-sm">
+            <button id="send-btn"
+                class="bg-indigo-600 text-white p-3 rounded-xl hover:bg-indigo-700 transition-colors shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                </svg>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        const chatWindow = document.getElementById('chat-window');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        let chatHistory = [];
+
+        function appendMessage(role, content, isHtml = false) {
+            const container = document.createElement('div');
+            container.className = `flex items-start ${role === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`;
+
+            const avatar = document.createElement('div');
+            avatar.className = `w-10 h-10 rounded-full flex items-center justify-center font-bold mr-3 flex-shrink-0 ${role === 'user' ? 'bg-gray-200 text-gray-600 ml-3 mr-0' : 'bg-indigo-100 text-indigo-600'}`;
+            avatar.textContent = role === 'user' ? 'U' : 'A';
+
+            const bubble = document.createElement('div');
+            bubble.className = `p-4 rounded-2xl shadow-sm max-w-[80%] ${role === 'user' ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white border border-gray-100 rounded-tl-none text-gray-700'}`;
+
+            if (isHtml) bubble.innerHTML = content;
+            else bubble.textContent = content;
+
+            container.appendChild(avatar);
+            container.appendChild(bubble);
+            chatWindow.appendChild(container);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+            return bubble;
+        }
+
+        async function startChat() {
+            const query = userInput.value;
+            if (!query) return;
+
+            // Add user message to UI and history
+            appendMessage('user', query);
+            chatHistory.push({ role: "user", content: query });
+            userInput.value = '';
+
+            // Loading state for Assistant
+            const assistantBubble = appendMessage('assistant', '...', true);
+            let currentContent = "";
+            let fullResponse = "";
+
+            try {
+                const response = await fetch('http://localhost:8000/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messages: chatHistory })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                assistantBubble.innerHTML = ""; // Clear loader
+
+                function renderStreamingContent(html, container) {
+                    // This regex handles both closed tags and "still-opening" tags
+                    let parts = html.split(/<thought>|<\/thought>/);
+                    let result = "";
+
+                    for (let i = 0; i < parts.length; i++) {
+                        if (i % 2 === 1) { // This part is "Inside" the thought tag
+                            result += `<div class="thought-block">${parts[i].replace(/\n/g, '<br>')}</div>`;
+                        } else if (parts[i].trim()) { // This part is "Outside" the thought tag (normal text)
+                            result += `<div>${parts[i].replace(/\n/g, '<br>')}</div>`;
+                        }
+                    }
+                    container.innerHTML = result;
+                }
+
+                // Track segments: text followed by tools followed by text
+                let currentTextDiv = null;
+                let turnResponse = ""; // Buffer for current turn's text only
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const data = JSON.parse(line.substring(6));
+
+                            if (data.type === 'content') {
+                                turnResponse += data.delta;
+                                fullResponse += data.delta;
+
+                                // Create a new text div if one doesn't exist (e.g., after a tool call)
+                                if (!currentTextDiv) {
+                                    currentTextDiv = document.createElement('div');
+                                    assistantBubble.appendChild(currentTextDiv);
+                                }
+
+                                // LIVE STREAMING RENDER
+                                renderStreamingContent(turnResponse, currentTextDiv);
+
+                            } else if (data.type === 'tool_call' || data.type === 'tool_result') {
+                                // Reset for next turn
+                                currentTextDiv = null;
+                                turnResponse = "";
+
+                                const toolDiv = document.createElement('div');
+                                if (data.type === 'tool_call') {
+                                    toolDiv.className = "tool-block";
+                                    toolDiv.innerHTML = `
+                                        <div class="tool-header">
+                                            <span class="tool-icon">🛠️</span> Calling: ${data.name}
+                                        </div>
+                                        <div class="tool-args text-xs bg-gray-900 text-gray-100 p-2 rounded mt-2">
+                                            Input: ${JSON.stringify(data.args, null, 2)}
+                                        </div>`;
+                                } else {
+                                    toolDiv.className = "tool-block";
+                                    toolDiv.style.borderLeftColor = "#10b981";
+                                    toolDiv.style.backgroundColor = "#ecfdf5";
+                                    toolDiv.innerHTML = `
+                                        <div class="tool-header" style="color: #065f46;">
+                                            <span class="tool-icon">✅</span> Result from: ${data.name}
+                                        </div>
+                                        <details class="text-xs">
+                                            <summary class="cursor-pointer text-green-700 hover:underline">View Output</summary>
+                                            <div class="tool-result mt-2 p-2 bg-white rounded border border-green-100">${JSON.stringify(data.result, null, 2)}</div>
+                                        </details>`;
+                                }
+                                assistantBubble.appendChild(toolDiv);
+                            }
+                        }
+                    }
+                    chatWindow.scrollTop = chatWindow.scrollHeight;
+                }
+
+                chatHistory.push({ role: "assistant", content: fullResponse });
+
+            } catch (err) {
+                assistantBubble.textContent = "Error: " + err.message;
+            }
+        }
+
+        sendBtn.addEventListener('click', startChat);
+        userInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') startChat(); });
+    </script>
+</body>
+
+</html>
